@@ -10,6 +10,7 @@ package nodomain.freeyourgadget.gadgetbridge.service.devices.infinix;
 
 import android.bluetooth.BluetoothGatt;
 import android.bluetooth.BluetoothGattCharacteristic;
+import android.content.SharedPreferences;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -51,6 +52,7 @@ import nodomain.freeyourgadget.gadgetbridge.entities.InfinixXWatchSpo2Sample;
 import nodomain.freeyourgadget.gadgetbridge.entities.InfinixXWatchStressSample;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
+import nodomain.freeyourgadget.gadgetbridge.model.Alarm;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
@@ -137,7 +139,20 @@ public class InfinixXWatchSupport extends AbstractBTLESingleDeviceSupport {
         }
         builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.goalQuery(0));
         // MyHealth sends this switch when push notifications are on; without it the watch may ignore cmd 0x65.
-        builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.notificationsEnable(true));
+        final SharedPreferences settings = settingsPrefs();
+        builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.notificationsEnable(settings.getBoolean(PREF_NOTIFICATIONS, true)));
+        // Re-send every setting the user has already changed in the Gadgetbridge settings screen.
+        for (final String[] group : SETTING_GROUPS) {
+            boolean touched = false;
+            for (final String k : group) {
+                touched |= settings.contains(k);
+            }
+            if (touched) {
+                for (final byte[] frame : settingFrames(settings, group[0])) {
+                    builder.write(XWatchProtocol.CHAR_COMMAND, frame);
+                }
+            }
+        }
 
         // Read-only queries for "today" and "history". The watch answers each with an index; the
         // checkpoint reply below makes it send the records, which are then stored for the dashboard.
@@ -196,23 +211,25 @@ public class InfinixXWatchSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public void onNotification(final NotificationSpec notificationSpec) {
-        String title = notificationSpec.title;
+        // The fields of NotificationSpec are private in current Gadgetbridge, so the getters are used.
+        String title = notificationSpec.getTitle();
         if (title == null || title.isEmpty()) {
-            title = notificationSpec.sender;
+            title = notificationSpec.getSender();
         }
         if (title == null || title.isEmpty()) {
-            title = notificationSpec.sourceName;
+            title = notificationSpec.getSourceName();
         }
-        String text = notificationSpec.body;
+        String text = notificationSpec.getBody();
         if (text == null || text.isEmpty()) {
-            text = notificationSpec.subject;
+            text = notificationSpec.getSubject();
         }
-        final String pkg = notificationSpec.sourceAppId == null ? "" : notificationSpec.sourceAppId;
+        final String sourceApp = notificationSpec.getSourceAppId();
+        final String pkg = sourceApp == null ? "" : sourceApp;
 
         final int type;
         if (pkg.startsWith("com.whatsapp")) {
             type = XWatchProtocol.NOTIF_TYPE_WHATSAPP;
-        } else if (notificationSpec.type == NotificationType.GENERIC_SMS || pkg.contains("messaging") || pkg.contains("mms")) {
+        } else if (notificationSpec.getType() == NotificationType.GENERIC_SMS || pkg.contains("messaging") || pkg.contains("mms")) {
             type = XWatchProtocol.NOTIF_TYPE_SMS;
         } else {
             // not captured yet: other apps are sent with type 0
@@ -228,6 +245,178 @@ public class InfinixXWatchSupport extends AbstractBTLESingleDeviceSupport {
         if (start) {
             sendFrame("find watch", XWatchProtocol.findWatch());
         }
+    }
+
+    // ---------------------------------------------------------------- alarms
+
+    /**
+     * Alarms from the Gadgetbridge alarm screen. Only one-time alarms are sent: the way the watch stores the repeat
+     * days is not known yet. A deleted alarm cannot be removed from the watch (no delete message captured); it can
+     * only be switched off.
+     */
+    @Override
+    public void onSetAlarms(final ArrayList<? extends Alarm> alarms) {
+        final TransactionBuilder b = createTransactionBuilder("alarms");
+        int sent = 0;
+        for (final Alarm alarm : alarms) {
+            if (alarm.getPosition() >= XWatchProtocol.ALARM_SLOTS) {
+                continue;
+            }
+            if (alarm.getRepetition() != 0) {
+                if (alarm.getEnabled()) {
+                    LOG.warn("alarm {} repeats; repeating alarms are not supported yet and were not sent", alarm.getPosition());
+                }
+                continue;
+            }
+            // an untouched slot (00:00, off) stays off the watch
+            if (!alarm.getEnabled() && alarm.getHour() == 0 && alarm.getMinute() == 0) {
+                continue;
+            }
+            final Calendar when = Calendar.getInstance();
+            when.set(Calendar.HOUR_OF_DAY, alarm.getHour());
+            when.set(Calendar.MINUTE, alarm.getMinute());
+            when.set(Calendar.SECOND, 0);
+            when.set(Calendar.MILLISECOND, 0);
+            b.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.alarm(alarm.getPosition(), alarm.getHour(),
+                    alarm.getMinute(), alarm.getEnabled(), when.getTimeInMillis() / 1000L));
+            sent++;
+        }
+        LOG.info("sending {} alarms", sent);
+        if (sent > 0) {
+            b.queue();
+        }
+    }
+
+    // ---------------------------------------------------------------- watch settings (Gadgetbridge settings screen)
+
+    static final String PREF_NOTIFICATIONS = "infinix_xw_notifications";
+    static final String PREF_ALLDAY_HR = "infinix_xw_allday_hr";
+    static final String PREF_ALLDAY_STRESS = "infinix_xw_allday_stress";
+    static final String PREF_TEMP_F = "infinix_xw_temp_fahrenheit";
+    static final String PREF_SCREEN_ON = "infinix_xw_screen_on";
+    static final String PREF_WAKE_START = "infinix_xw_wake_start";
+    static final String PREF_WAKE_END = "infinix_xw_wake_end";
+    static final String PREF_DND_ON = "infinix_xw_dnd_on";
+    static final String PREF_DND_START = "infinix_xw_dnd_start";
+    static final String PREF_DND_END = "infinix_xw_dnd_end";
+    static final String PREF_WATER_ON = "infinix_xw_water_on";
+    static final String PREF_WATER_START = "infinix_xw_water_start";
+    static final String PREF_WATER_END = "infinix_xw_water_end";
+    static final String PREF_STAND_ON = "infinix_xw_stand_on";
+    static final String PREF_STAND_START = "infinix_xw_stand_start";
+    static final String PREF_STAND_END = "infinix_xw_stand_end";
+
+    /** Preferences that are sent together; the first key of each group stands for the group. */
+    private static final String[][] SETTING_GROUPS = {
+            {PREF_ALLDAY_HR},
+            {PREF_ALLDAY_STRESS},
+            {PREF_TEMP_F},
+            {PREF_SCREEN_ON},
+            {PREF_WAKE_START, PREF_WAKE_END},
+            {PREF_DND_ON, PREF_DND_START, PREF_DND_END},
+            {PREF_WATER_ON, PREF_WATER_START, PREF_WATER_END},
+            {PREF_STAND_ON, PREF_STAND_START, PREF_STAND_END},
+    };
+
+    private SharedPreferences settingsPrefs;
+
+    /** SharedPreferences keep only a weak reference to a listener, so it is held in a field. */
+    private final SharedPreferences.OnSharedPreferenceChangeListener settingsListener =
+            new SharedPreferences.OnSharedPreferenceChangeListener() {
+                @Override
+                public void onSharedPreferenceChanged(final SharedPreferences prefs, final String key) {
+                    if (key == null) {
+                        return;
+                    }
+                    try {
+                        for (final byte[] frame : settingFrames(prefs, key)) {
+                            sendFrame("setting " + key, frame);
+                        }
+                    } catch (final RuntimeException e) {
+                        LOG.warn("could not send setting {}", key, e);
+                    }
+                }
+            };
+
+    private SharedPreferences settingsPrefs() {
+        if (settingsPrefs == null) {
+            settingsPrefs = GBApplication.getDeviceSpecificSharedPrefs(getDevice().getAddress());
+            settingsPrefs.registerOnSharedPreferenceChangeListener(settingsListener);
+        }
+        return settingsPrefs;
+    }
+
+    private static int hourPref(final SharedPreferences p, final String key, final int fallback) {
+        try {
+            final int h = Integer.parseInt(p.getString(key, Integer.toString(fallback)));
+            return h < 0 || h > 23 ? fallback : h;
+        } catch (final RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    private static int secondsPref(final SharedPreferences p, final String key, final int fallback) {
+        try {
+            final int s = Integer.parseInt(p.getString(key, Integer.toString(fallback)));
+            return s < 1 || s > 120 ? fallback : s;
+        } catch (final RuntimeException e) {
+            return fallback;
+        }
+    }
+
+    /** The frames that apply the preference {@code key} (or its group) on the watch; empty for an unknown key. */
+    private static List<byte[]> settingFrames(final SharedPreferences p, final String key) {
+        final List<byte[]> out = new ArrayList<>();
+        switch (key) {
+            case PREF_NOTIFICATIONS:
+                out.add(XWatchProtocol.notificationsEnable(p.getBoolean(PREF_NOTIFICATIONS, true)));
+                break;
+            case PREF_ALLDAY_HR:
+                out.add(XWatchProtocol.flag(XWatchProtocol.CMD_ALLDAY_HEART_RATE, p.getBoolean(PREF_ALLDAY_HR, false)));
+                break;
+            case PREF_ALLDAY_STRESS:
+                out.add(XWatchProtocol.flag(XWatchProtocol.CMD_ALLDAY_STRESS, p.getBoolean(PREF_ALLDAY_STRESS, false)));
+                break;
+            case PREF_TEMP_F:
+                out.add(XWatchProtocol.flag(XWatchProtocol.CMD_TEMPERATURE_UNIT, p.getBoolean(PREF_TEMP_F, false)));
+                break;
+            case PREF_SCREEN_ON:
+                out.add(XWatchProtocol.screenOnTime(secondsPref(p, PREF_SCREEN_ON, 5)));
+                break;
+            case PREF_WAKE_START:
+            case PREF_WAKE_END:
+                out.add(XWatchProtocol.hourWindow(XWatchProtocol.CMD_RAISE_TO_WAKE,
+                        hourPref(p, PREF_WAKE_START, 7), hourPref(p, PREF_WAKE_END, 19)));
+                break;
+            case PREF_DND_ON:
+            case PREF_DND_START:
+            case PREF_DND_END:
+                // Inferred, not captured: the watch has no separate on/off message in the capture, so "off" is sent as
+                // an empty period (00:00 to 00:00), which is what the watch reported before the period was set.
+                if (p.getBoolean(PREF_DND_ON, false)) {
+                    out.add(XWatchProtocol.hourWindow(XWatchProtocol.CMD_DND_TIMES,
+                            hourPref(p, PREF_DND_START, 19), hourPref(p, PREF_DND_END, 7)));
+                } else {
+                    out.add(XWatchProtocol.hourWindow(XWatchProtocol.CMD_DND_TIMES, 0, 0));
+                }
+                out.add(XWatchProtocol.dndMode());
+                break;
+            case PREF_WATER_ON:
+            case PREF_WATER_START:
+            case PREF_WATER_END:
+                out.add(XWatchProtocol.drinkWater(60, hourPref(p, PREF_WATER_START, 8), hourPref(p, PREF_WATER_END, 20)));
+                out.add(XWatchProtocol.flag(XWatchProtocol.CMD_WATER_ENABLE, p.getBoolean(PREF_WATER_ON, false)));
+                break;
+            case PREF_STAND_ON:
+            case PREF_STAND_START:
+            case PREF_STAND_END:
+                out.add(XWatchProtocol.standReminder(hourPref(p, PREF_STAND_START, 10), hourPref(p, PREF_STAND_END, 22)));
+                out.add(XWatchProtocol.flag(XWatchProtocol.CMD_STAND_ENABLE, p.getBoolean(PREF_STAND_ON, false)));
+                break;
+            default:
+                break;
+        }
+        return out;
     }
 
     @Override
