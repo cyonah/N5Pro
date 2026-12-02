@@ -54,6 +54,7 @@ import nodomain.freeyourgadget.gadgetbridge.model.ActivityKind;
 import nodomain.freeyourgadget.gadgetbridge.model.ActivitySample;
 import nodomain.freeyourgadget.gadgetbridge.model.CallSpec;
 import nodomain.freeyourgadget.gadgetbridge.model.NotificationSpec;
+import nodomain.freeyourgadget.gadgetbridge.model.NotificationType;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.AbstractBTLESingleDeviceSupport;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.GattService;
 import nodomain.freeyourgadget.gadgetbridge.service.btle.TransactionBuilder;
@@ -135,6 +136,8 @@ public class InfinixXWatchSupport extends AbstractBTLESingleDeviceSupport {
             builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.languageSync(lang));
         }
         builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.goalQuery(0));
+        // MyHealth sends this switch when push notifications are on; without it the watch may ignore cmd 0x65.
+        builder.write(XWatchProtocol.CHAR_COMMAND, XWatchProtocol.notificationsEnable(true));
 
         // Read-only queries for "today" and "history". The watch answers each with an index; the
         // checkpoint reply below makes it send the records, which are then stored for the dashboard.
@@ -193,8 +196,38 @@ public class InfinixXWatchSupport extends AbstractBTLESingleDeviceSupport {
 
     @Override
     public void onNotification(final NotificationSpec notificationSpec) {
-        // TODO: Encode notification payload once the XW5E notification cmd & protobuf fields are captured.
-        LOG.debug("notification received for watch: {}", notificationSpec);
+        String title = notificationSpec.title;
+        if (title == null || title.isEmpty()) {
+            title = notificationSpec.sender;
+        }
+        if (title == null || title.isEmpty()) {
+            title = notificationSpec.sourceName;
+        }
+        String text = notificationSpec.body;
+        if (text == null || text.isEmpty()) {
+            text = notificationSpec.subject;
+        }
+        final String pkg = notificationSpec.sourceAppId == null ? "" : notificationSpec.sourceAppId;
+
+        final int type;
+        if (pkg.startsWith("com.whatsapp")) {
+            type = XWatchProtocol.NOTIF_TYPE_WHATSAPP;
+        } else if (notificationSpec.type == NotificationType.GENERIC_SMS || pkg.contains("messaging") || pkg.contains("mms")) {
+            type = XWatchProtocol.NOTIF_TYPE_SMS;
+        } else {
+            // not captured yet: other apps are sent with type 0
+            type = XWatchProtocol.NOTIF_TYPE_OTHER;
+        }
+        LOG.info("sending notification from {} (type {}) to the watch", pkg, type);
+        sendFrame("notification", XWatchProtocol.notification(title, text, type, pkg));
+    }
+
+    /** "Find device" from Gadgetbridge: the watch vibrates (cmd 0x64, probable). */
+    @Override
+    public void onFindDevice(final boolean start) {
+        if (start) {
+            sendFrame("find watch", XWatchProtocol.findWatch());
+        }
     }
 
     @Override
