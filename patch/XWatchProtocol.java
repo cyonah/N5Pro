@@ -47,6 +47,19 @@ public final class XWatchProtocol {
     public static final int CMD_BIND_REPLY = 0x91;
     public static final int CMD_RESPONSE = 0x92;
 
+    /** Push-notification master switch: field 1 = 0 (off) or 1 (on). Seen in the 2 Dec capture. */
+    public static final int CMD_NOTIFY_ENABLE = 0x26;
+    /** Search wearable device (watch vibrates/rings): empty payload. Probable, from the 2 Dec capture. */
+    public static final int CMD_FIND_WATCH = 0x64;
+    /** Notification pushed to the watch. Verified byte for byte against 5 captured frames. */
+    public static final int CMD_NOTIFICATION = 0x65;
+    /** Field 3 of a notification: 1 = SMS app, 4 = WhatsApp (the only two seen); 0 = anything else (not captured). */
+    public static final int NOTIF_TYPE_OTHER = 0;
+    public static final int NOTIF_TYPE_SMS = 1;
+    public static final int NOTIF_TYPE_WHATSAPP = 4;
+    private static final int NOTIF_MAX_TITLE_BYTES = 64;
+    private static final int NOTIF_MAX_TEXT_BYTES = 250;
+
     /** Watch-face / file transfer (decoded from a full capture). */
     public static final int CMD_FILE_START = 0x70;
     public static final int CMD_FILE_DATA = 0x71;
@@ -340,6 +353,61 @@ public final class XWatchProtocol {
         writeVarint(o, id.length);
         o.write(id, 0, id.length);
         return buildFrame(CMD_BIND, o.toByteArray());
+    }
+
+    // ------------------------------------------------------- notifications and find
+
+    /** Notification master switch (cmd 0x26): field 1 = 1 on, 0 off. */
+    public static byte[] notificationsEnable(final boolean on) {
+        return buildFrame(CMD_NOTIFY_ENABLE, new byte[]{0x08, (byte) (on ? 1 : 0)});
+    }
+
+    /** Search wearable device (cmd 0x64): empty payload. */
+    public static byte[] findWatch() {
+        return buildFrame(CMD_FIND_WATCH, new byte[0]);
+    }
+
+    /**
+     * Notification (cmd 0x65): 1 = title (sender), 2 = text, 3 = type, 4 = app package name, 5 = 0, 6 = 0.
+     * Text and title are cut on a character boundary so the frame stays well under the 1023-byte limit.
+     */
+    public static byte[] notification(final String title, final String text, final int type, final String packageName) {
+        final ByteArrayOutputStream o = new ByteArrayOutputStream();
+        writeString(o, 1, cutUtf8(title, NOTIF_MAX_TITLE_BYTES));
+        writeString(o, 2, cutUtf8(text, NOTIF_MAX_TEXT_BYTES));
+        o.write(0x18);
+        writeVarint(o, type);
+        writeString(o, 4, cutUtf8(packageName, 120));
+        o.write(0x28);
+        o.write(0);
+        o.write(0x30);
+        o.write(0);
+        return buildFrame(CMD_NOTIFICATION, o.toByteArray());
+    }
+
+    private static void writeString(final ByteArrayOutputStream o, final int field, final byte[] bytes) {
+        o.write((field << 3) | 2);
+        writeVarint(o, bytes.length);
+        o.write(bytes, 0, bytes.length);
+    }
+
+    /** UTF-8 bytes of s, at most max bytes, never ending in the middle of a character. */
+    static byte[] cutUtf8(final String s, final int max) {
+        if (s == null) {
+            return new byte[0];
+        }
+        final ByteArrayOutputStream o = new ByteArrayOutputStream();
+        int i = 0;
+        while (i < s.length()) {
+            final int cp = s.codePointAt(i);
+            final byte[] b = new String(Character.toChars(cp)).getBytes(StandardCharsets.UTF_8);
+            if (o.size() + b.length > max) {
+                break;
+            }
+            o.write(b, 0, b.length);
+            i += Character.charCount(cp);
+        }
+        return o.toByteArray();
     }
 
     // ------------------------------------------------------- file transfer
