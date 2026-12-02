@@ -17,6 +17,7 @@ import androidx.annotation.NonNull;
 import java.util.regex.Pattern;
 
 import nodomain.freeyourgadget.gadgetbridge.R;
+import nodomain.freeyourgadget.gadgetbridge.activities.devicesettings.DeviceSpecificSettings;
 import nodomain.freeyourgadget.gadgetbridge.devices.AbstractBLEDeviceCoordinator;
 import nodomain.freeyourgadget.gadgetbridge.devices.InstallHandler;
 import nodomain.freeyourgadget.gadgetbridge.devices.InfinixXWatchHeartRateSampleProvider;
@@ -58,6 +59,20 @@ public class InfinixXWatchCoordinator extends AbstractBLEDeviceCoordinator {
     }
 
     // @@CREATE_DEVICE_SUPPORT@@
+
+    /** Shows the alarm icon in Gadgetbridge; the watch answered an alarm-count query with 5 (probable). */
+    @Override
+    public int getAlarmSlotCount(final GBDevice device) {
+        return 5;
+    }
+
+    /** The watch settings screen (toggles and hour pickers); the changes are sent by InfinixXWatchSupport. */
+    @Override
+    public DeviceSpecificSettings getDeviceSpecificSettings(final GBDevice device) {
+        final DeviceSpecificSettings settings = new DeviceSpecificSettings();
+        settings.addRootScreen(R.xml.devicesettings_infinix_xwatch);
+        return settings;
+    }
 
     @Override
     public DeviceKind getDeviceKind(@NonNull final GBDevice device) {

@@ -57,6 +57,23 @@ public final class XWatchProtocol {
     public static final int NOTIF_TYPE_OTHER = 0;
     public static final int NOTIF_TYPE_SMS = 1;
     public static final int NOTIF_TYPE_WHATSAPP = 4;
+    /** Watch settings seen in the 2 Dec capture; every one was answered with response code 0. */
+    public static final int CMD_ALLDAY_HEART_RATE = 0x62;
+    public static final int CMD_RAISE_TO_WAKE = 0x63;
+    public static final int CMD_DND_TIMES = 0x68;
+    /** Sent with every DND time change as {1: 0}; meaning unknown, copied as the vendor app does. */
+    public static final int CMD_DND_MODE = 0x2e;
+    public static final int CMD_WATER_SET = 0x2a;
+    public static final int CMD_WATER_ENABLE = 0x6a;
+    public static final int CMD_STAND_SET = 0x6b;
+    public static final int CMD_STAND_ENABLE = 0x2c;
+    public static final int CMD_TEMPERATURE_UNIT = 0x77;
+    public static final int CMD_ALLDAY_STRESS = 0x7b;
+    public static final int CMD_SCREEN_ON_TIME = 0x9a;
+    /** Set one alarm: {1: slot, 2: hour, 3: minute, 5: enabled, 6: Unix seconds of today at that time}. Verified on a 06:05 alarm. */
+    public static final int CMD_ALARM_SET = 0x81;
+    /** Slots on the watch: a query (cmd 0x83) was answered with 5. Probable. */
+    public static final int ALARM_SLOTS = 5;
     private static final int NOTIF_MAX_TITLE_BYTES = 64;
     private static final int NOTIF_MAX_TEXT_BYTES = 250;
 
@@ -408,6 +425,67 @@ public final class XWatchProtocol {
             i += Character.charCount(cp);
         }
         return o.toByteArray();
+    }
+
+    // ------------------------------------------------------- watch settings
+
+    private static byte[] fields(final long... numbers) {
+        // numbers = field1, field2, ... ; every field is a varint
+        final ByteArrayOutputStream o = new ByteArrayOutputStream();
+        for (int i = 0; i < numbers.length; i++) {
+            o.write(((i + 1) << 3));
+            writeVarint(o, numbers[i]);
+        }
+        return o.toByteArray();
+    }
+
+    /** On/off settings: cmd 0x62 all-day heart rate, 0x7b all-day stress, 0x6a / 0x2c reminders, 0x77 (1 = Fahrenheit). */
+    public static byte[] flag(final int cmd, final boolean on) {
+        return buildFrame(cmd, fields(on ? 1 : 0));
+    }
+
+    /** Two hours of the day: 0x63 raise to wake (07 to 19 seen) and 0x68 do not disturb (19 to 07 seen). Minutes are 0. */
+    public static byte[] hourWindow(final int cmd, final int startHour, final int endHour) {
+        return buildFrame(cmd, fields(startHour, 0, endHour, 0));
+    }
+
+    /** Do-not-disturb companion message sent with every time change: {1: 0}. */
+    public static byte[] dndMode() {
+        return buildFrame(CMD_DND_MODE, fields(0));
+    }
+
+    /**
+     * One-time alarm (cmd 0x81). Field 4 (repeat) is left out as in the capture, which only has a one-time alarm.
+     * The repeat encoding is unknown, so repeating alarms are not sent.
+     */
+    public static byte[] alarm(final int slot, final int hour, final int minute, final boolean enabled, final long unixSeconds) {
+        final ByteArrayOutputStream o = new ByteArrayOutputStream();
+        o.write(0x08);
+        writeVarint(o, slot);
+        o.write(0x10);
+        writeVarint(o, hour);
+        o.write(0x18);
+        writeVarint(o, minute);
+        o.write(0x28);
+        writeVarint(o, enabled ? 1 : 0);
+        o.write(0x30);
+        writeVarint(o, unixSeconds);
+        return buildFrame(CMD_ALARM_SET, o.toByteArray());
+    }
+
+    /** Screen-on time after a wrist raise in seconds (cmd 0x9a; 5 and 10 seen). */
+    public static byte[] screenOnTime(final int seconds) {
+        return buildFrame(CMD_SCREEN_ON_TIME, fields(seconds));
+    }
+
+    /** Drink-water reminder (cmd 0x2a): {1: interval minutes (60), 2: start hour, 3: start min, 4: end hour, 5: end min}. */
+    public static byte[] drinkWater(final int intervalMinutes, final int startHour, final int endHour) {
+        return buildFrame(CMD_WATER_SET, fields(intervalMinutes, startHour, 0, endHour, 0));
+    }
+
+    /** Stand reminder (cmd 0x6b): {1: 60, 2: 50, 3: start hour, 4: start min, 5: end hour, 6: end min}; 60 and 50 as captured. */
+    public static byte[] standReminder(final int startHour, final int endHour) {
+        return buildFrame(CMD_STAND_SET, fields(60, 50, startHour, 0, endHour, 0));
     }
 
     // ------------------------------------------------------- file transfer

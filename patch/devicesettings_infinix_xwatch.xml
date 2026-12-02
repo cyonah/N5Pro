@@ -1,0 +1,154 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.preference.PreferenceScreen xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto">
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_notifications"
+        android:title="Notifications"
+        app:iconSpaceReserved="false">
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="true"
+            android:key="infinix_xw_notifications"
+            android:summary="Show phone notifications on the watch"
+            android:title="Push notifications"
+            app:iconSpaceReserved="false" />
+    </androidx.preference.PreferenceCategory>
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_health"
+        android:title="Health monitoring"
+        app:iconSpaceReserved="false">
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_allday_hr"
+            android:summary="Measure heart rate through the day"
+            android:title="All-day heart rate"
+            app:iconSpaceReserved="false" />
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_allday_stress"
+            android:summary="Measure stress through the day"
+            android:title="All-day stress"
+            app:iconSpaceReserved="false" />
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_temp_fahrenheit"
+            android:summary="Off means Celsius"
+            android:title="Temperature in Fahrenheit"
+            app:iconSpaceReserved="false" />
+    </androidx.preference.PreferenceCategory>
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_display"
+        android:title="Display"
+        app:iconSpaceReserved="false">
+        <androidx.preference.ListPreference
+            android:defaultValue="5"
+            android:entries="@array/infinix_xw_screen_on_labels"
+            android:entryValues="@array/infinix_xw_screen_on_values"
+            android:key="infinix_xw_screen_on"
+            android:title="Screen-on time"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <androidx.preference.ListPreference
+            android:defaultValue="7"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_wake_start"
+            android:title="Raise to wake: from"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <androidx.preference.ListPreference
+            android:defaultValue="19"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_wake_end"
+            android:title="Raise to wake: until"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </androidx.preference.PreferenceCategory>
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_dnd"
+        android:title="Do not disturb"
+        app:iconSpaceReserved="false">
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_dnd_on"
+            android:summary="Silence the watch during the period below"
+            android:title="Do not disturb"
+            app:iconSpaceReserved="false" />
+        <androidx.preference.ListPreference
+            android:defaultValue="19"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_dnd_start"
+            android:title="From"
+            android:dependency="infinix_xw_dnd_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <androidx.preference.ListPreference
+            android:defaultValue="7"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_dnd_end"
+            android:title="Until"
+            android:dependency="infinix_xw_dnd_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </androidx.preference.PreferenceCategory>
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_water"
+        android:title="Drink water reminder"
+        app:iconSpaceReserved="false">
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_water_on"
+            android:summary="Remind every hour inside the period below"
+            android:title="Drink water reminder"
+            app:iconSpaceReserved="false" />
+        <androidx.preference.ListPreference
+            android:defaultValue="8"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_water_start"
+            android:title="From"
+            android:dependency="infinix_xw_water_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <androidx.preference.ListPreference
+            android:defaultValue="20"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_water_end"
+            android:title="Until"
+            android:dependency="infinix_xw_water_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </androidx.preference.PreferenceCategory>
+    <androidx.preference.PreferenceCategory
+        android:key="infinix_xw_cat_stand"
+        android:title="Stand reminder"
+        app:iconSpaceReserved="false">
+        <androidx.preference.SwitchPreferenceCompat
+            android:defaultValue="false"
+            android:key="infinix_xw_stand_on"
+            android:summary="Remind to stand up inside the period below"
+            android:title="Stand reminder"
+            app:iconSpaceReserved="false" />
+        <androidx.preference.ListPreference
+            android:defaultValue="10"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_stand_start"
+            android:title="From"
+            android:dependency="infinix_xw_stand_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+        <androidx.preference.ListPreference
+            android:defaultValue="22"
+            android:entries="@array/infinix_xw_hour_labels"
+            android:entryValues="@array/infinix_xw_hour_values"
+            android:key="infinix_xw_stand_end"
+            android:title="Until"
+            android:dependency="infinix_xw_stand_on"
+            app:iconSpaceReserved="false"
+            app:useSimpleSummaryProvider="true" />
+    </androidx.preference.PreferenceCategory>
+</androidx.preference.PreferenceScreen>

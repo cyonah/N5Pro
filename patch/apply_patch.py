@@ -13,6 +13,7 @@ What it does
   4. GBDaoGenerator.java    : adds the database entities (steps+heart-rate activity sample, manual heart-rate
                               sample, stress sample) and raises the schema version by one
   5. copies every .java file next to this script into the right Gadgetbridge folder
+  6. copies the settings screen (res/xml) and its lists (res/values) the same way
 """
 import os
 import re
@@ -304,6 +305,19 @@ for name, folder in DESTINATIONS.items():
         raise SystemExit("missing source file next to apply_patch.py: " + name)
     os.makedirs(os.path.join(J, folder), exist_ok=True)
     shutil.copyfile(src, os.path.join(J, folder, name))
+    print("copied", name, "->", folder)
+
+# resource files (settings screen and its lists) go into the app's res folder
+RESOURCES = {
+    "devicesettings_infinix_xwatch.xml": "app/src/main/res/xml",
+    "infinix_xwatch_arrays.xml": "app/src/main/res/values",
+}
+for name, folder in RESOURCES.items():
+    src = os.path.join(HERE, name)
+    if not os.path.exists(src):
+        raise SystemExit("missing resource file next to apply_patch.py: " + name)
+    os.makedirs(os.path.join(root, folder), exist_ok=True)
+    shutil.copyfile(src, os.path.join(root, folder, name))
     print("copied", name, "->", folder)
 
 install_create_support(os.path.join(J, "devices/infinix/InfinixXWatchCoordinator.java"))
