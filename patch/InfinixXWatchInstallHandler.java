@@ -10,6 +10,7 @@ package nodomain.freeyourgadget.gadgetbridge.devices.infinix;
 
 import android.app.Activity;
 import android.content.Context;
+import android.graphics.Bitmap;
 import android.net.Uri;
 
 import androidx.annotation.NonNull;
@@ -25,6 +26,7 @@ import nodomain.freeyourgadget.gadgetbridge.activities.install.FwAppInstallerAct
 import nodomain.freeyourgadget.gadgetbridge.activities.install.InstallActivity;
 import nodomain.freeyourgadget.gadgetbridge.devices.InstallHandler;
 import nodomain.freeyourgadget.gadgetbridge.impl.GBDevice;
+import nodomain.freeyourgadget.gadgetbridge.service.devices.infinix.XWatchFacePreview;
 import nodomain.freeyourgadget.gadgetbridge.service.devices.infinix.XWatchProtocol;
 import nodomain.freeyourgadget.gadgetbridge.util.UriHelper;
 
@@ -33,19 +35,29 @@ public class InfinixXWatchInstallHandler implements InstallHandler {
     private static final Logger LOG = LoggerFactory.getLogger(InfinixXWatchInstallHandler.class);
 
     private final String problem;
+    /** The face's own preview picture (image 0 of the file), or null when it has none. */
+    private final Bitmap preview;
 
     public InfinixXWatchInstallHandler(final Uri uri, final Context context) {
         String found = "could not read the file";
+        Bitmap bitmap = null;
         try {
             final UriHelper helper = UriHelper.get(uri, context);
             try (InputStream in = helper.openInputStream()) {
                 final byte[] data = readAll(in, XWatchProtocol.MAX_FACE_FILE_SIZE + 1);
                 found = XWatchProtocol.checkWatchFaceFile(data);
+                if (found == null) {
+                    final XWatchFacePreview picture = XWatchFacePreview.decode(data);
+                    if (picture != null) {
+                        bitmap = Bitmap.createBitmap(picture.argb, picture.width, picture.height, Bitmap.Config.ARGB_8888);
+                    }
+                }
             }
         } catch (final IOException e) {
             LOG.warn("Failed to read {}", uri, e);
         }
         problem = found;
+        preview = bitmap;
         if (problem != null) {
             LOG.debug("{} is not an N5 Pro watch face: {}", uri, problem);
         }
@@ -78,6 +90,9 @@ public class InfinixXWatchInstallHandler implements InstallHandler {
     @Override
     public void validateInstallation(@NonNull final InstallActivity installActivity, @NonNull final GBDevice device) {
         installActivity.setInstallEnabled(isValid());
+        if (isValid() && preview != null) {
+            installActivity.setPreview(preview);
+        }
     }
 
     @Override

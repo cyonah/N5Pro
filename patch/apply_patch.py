@@ -281,6 +281,7 @@ DESTINATIONS = {
     "AbstractInfinixXWatchActivitySample.java": "entities",
     "InfinixXWatchSupport.java": "service/devices/infinix",
     "XWatchProtocol.java": "service/devices/infinix",
+    "XWatchFacePreview.java": "service/devices/infinix",
 }
 
 def find_file(name):
